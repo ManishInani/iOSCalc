@@ -193,7 +193,6 @@ export default function Calculator() {
     if (type === 'open') {
       setState((prev) => {
         const newExpression = prev.expression + '(';
-        console.log('Open parenthesis - New expression:', newExpression);
         return {
           ...prev,
           expression: newExpression,
@@ -205,12 +204,12 @@ export default function Calculator() {
     } else if (state.openParentheses > 0) {
       setState((prev) => {
         const newExpression = prev.expression + prev.display + ')';
-        console.log('Close parenthesis - Prev expression:', prev.expression, 'Display:', prev.display, 'New expression:', newExpression);
         return {
           ...prev,
           expression: newExpression,
           openParentheses: prev.openParentheses - 1,
-          display: newExpression,
+          display: ')',
+          waitingForOperand: true,
         };
       });
     }
@@ -236,13 +235,17 @@ export default function Calculator() {
 
   const handleParenthesesCalculation = () => {
     if (state.expression && state.openParentheses === 0) {
-      console.log('handleParenthesesCalculation - Expression:', state.expression, 'Open parentheses:', state.openParentheses);
-      const result = evaluateExpression(state.expression);
-      console.log('handleParenthesesCalculation - Result:', result);
+      // Build complete expression by adding current display if needed
+      let completeExpression = state.expression;
+      if (!state.expression.endsWith(')') && state.display !== "0") {
+        completeExpression += state.display;
+      }
+      
+      const result = evaluateExpression(completeExpression);
       setState((prev) => ({
         ...prev,
         display: String(result),
-        previousCalculation: prev.expression,
+        previousCalculation: completeExpression,
         expression: '',
         previousValue: null,
         operation: null,
