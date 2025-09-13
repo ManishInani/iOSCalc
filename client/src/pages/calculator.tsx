@@ -6,6 +6,8 @@ interface CalculatorState {
   operation: string | null;
   waitingForOperand: boolean;
   previousCalculation: string;
+  expression: string;
+  openParentheses: number;
 }
 
 export default function Calculator() {
@@ -15,10 +17,12 @@ export default function Calculator() {
     operation: null,
     waitingForOperand: false,
     previousCalculation: "",
+    expression: "",
+    openParentheses: 0,
   });
 
   const inputNumber = (num: string) => {
-    if (state.waitingForOperand) {
+    if (state.waitingForOperand || state.display === "(") {
       setState((prev) => ({
         ...prev,
         display: num,
@@ -33,7 +37,7 @@ export default function Calculator() {
   };
 
   const inputDecimal = () => {
-    if (state.waitingForOperand) {
+    if (state.waitingForOperand || state.display === "(") {
       setState((prev) => ({
         ...prev,
         display: "0.",
@@ -54,11 +58,40 @@ export default function Calculator() {
       operation: null,
       waitingForOperand: false,
       previousCalculation: "",
+      expression: "",
+      openParentheses: 0,
     });
   };
 
   const performOperation = (nextOperation: string) => {
+    // Check if we have a parentheses expression to evaluate
+    if (nextOperation === "=" && state.expression && state.openParentheses === 0) {
+      handleParenthesesCalculation();
+      return;
+    }
+
     const inputValue = parseFloat(state.display);
+
+    // Add current number/operation to expression if we're building one
+    if (state.expression) {
+      setState((prev) => {
+        let newExpression = prev.expression;
+        // Always add the current display unless the expression ends with a closing parenthesis
+        if (!prev.expression.endsWith(')')) {
+          newExpression += prev.display;
+        }
+        if (nextOperation !== "=") {
+          newExpression += getOperationSymbol(nextOperation);
+        }
+        return {
+          ...prev,
+          expression: newExpression,
+          display: nextOperation === "=" ? prev.display : "0",
+          waitingForOperand: nextOperation !== "=",
+        };
+      });
+      return;
+    }
 
     if (state.previousValue === null) {
       setState((prev) => ({
@@ -134,6 +167,92 @@ export default function Calculator() {
     }));
   };
 
+  const square = () => {
+    const value = parseFloat(state.display);
+    const result = value * value;
+    setState((prev) => ({
+      ...prev,
+      display: String(result),
+      previousCalculation: `${formatNumber(value)}²`,
+    }));
+  };
+
+  const squareRoot = () => {
+    const value = parseFloat(state.display);
+    if (value >= 0) {
+      const result = Math.sqrt(value);
+      setState((prev) => ({
+        ...prev,
+        display: String(result),
+        previousCalculation: `√${formatNumber(value)}`,
+      }));
+    }
+  };
+
+  const inputParenthesis = (type: 'open' | 'close') => {
+    if (type === 'open') {
+      setState((prev) => {
+        const newExpression = prev.expression + '(';
+        console.log('Open parenthesis - New expression:', newExpression);
+        return {
+          ...prev,
+          expression: newExpression,
+          openParentheses: prev.openParentheses + 1,
+          display: '(',
+          waitingForOperand: false,
+        };
+      });
+    } else if (state.openParentheses > 0) {
+      setState((prev) => {
+        const newExpression = prev.expression + prev.display + ')';
+        console.log('Close parenthesis - Prev expression:', prev.expression, 'Display:', prev.display, 'New expression:', newExpression);
+        return {
+          ...prev,
+          expression: newExpression,
+          openParentheses: prev.openParentheses - 1,
+          display: newExpression,
+        };
+      });
+    }
+  };
+
+  const evaluateExpression = (expr: string): number => {
+    try {
+      // Replace calculator symbols with JavaScript operators
+      const jsExpr = expr
+        .replace(/×/g, '*')
+        .replace(/÷/g, '/')
+        .replace(/−/g, '-')
+        .replace(/,/g, ''); // Remove commas from formatted numbers
+      
+      // Basic expression evaluation (simplified)
+      // In production, you'd want a proper math expression parser
+      const result = Function('"use strict"; return (' + jsExpr + ')')();
+      return typeof result === 'number' && !isNaN(result) ? result : 0;
+    } catch {
+      return 0;
+    }
+  };
+
+  const handleParenthesesCalculation = () => {
+    if (state.expression && state.openParentheses === 0) {
+      console.log('handleParenthesesCalculation - Expression:', state.expression, 'Open parentheses:', state.openParentheses);
+      const result = evaluateExpression(state.expression);
+      console.log('handleParenthesesCalculation - Result:', result);
+      setState((prev) => ({
+        ...prev,
+        display: String(result),
+        previousCalculation: prev.expression,
+        expression: '',
+        previousValue: null,
+        operation: null,
+        waitingForOperand: false,
+      }));
+      return true;
+    }
+    return false;
+  };
+
   const handleKeyPress = (event: KeyboardEvent) => {
     const { key } = event;
     
@@ -152,6 +271,14 @@ export default function Calculator() {
       performOperation("=");
     } else if (key === "Escape" || key === "c" || key === "C") {
       clear();
+    } else if (key === "(") {
+      inputParenthesis('open');
+    } else if (key === ")") {
+      inputParenthesis('close');
+    } else if (key === "s") {
+      square();
+    } else if (key === "r") {
+      squareRoot();
     }
   };
 
@@ -196,6 +323,55 @@ export default function Calculator() {
           
           {/* Button Grid */}
           <div className="grid grid-cols-4 gap-3">
+            
+            {/* Row 0: Advanced Functions */}
+            <button 
+              className="calculator-button btn-function aspect-square rounded-full text-lg font-medium flex items-center justify-center"
+              style={{ 
+                backgroundColor: "var(--calc-button-function)", 
+                color: "var(--calc-button-function-text)" 
+              }}
+              onClick={() => inputParenthesis('open')}
+              data-testid="button-open-parenthesis"
+            >
+              (
+            </button>
+            
+            <button 
+              className="calculator-button btn-function aspect-square rounded-full text-lg font-medium flex items-center justify-center"
+              style={{ 
+                backgroundColor: "var(--calc-button-function)", 
+                color: "var(--calc-button-function-text)" 
+              }}
+              onClick={() => inputParenthesis('close')}
+              data-testid="button-close-parenthesis"
+            >
+              )
+            </button>
+            
+            <button 
+              className="calculator-button btn-function aspect-square rounded-full text-lg font-medium flex items-center justify-center"
+              style={{ 
+                backgroundColor: "var(--calc-button-function)", 
+                color: "var(--calc-button-function-text)" 
+              }}
+              onClick={square}
+              data-testid="button-square"
+            >
+              x²
+            </button>
+            
+            <button 
+              className="calculator-button btn-function aspect-square rounded-full text-lg font-medium flex items-center justify-center"
+              style={{ 
+                backgroundColor: "var(--calc-button-function)", 
+                color: "var(--calc-button-function-text)" 
+              }}
+              onClick={squareRoot}
+              data-testid="button-square-root"
+            >
+              √x
+            </button>
             
             {/* Row 1: AC, +/-, %, ÷ */}
             <button 
